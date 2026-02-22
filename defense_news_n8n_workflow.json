@@ -53,7 +53,7 @@
         "operation": "read",
         "documentId": {
           "__rl": true,
-          "value": "YOUR_GOOGLE_SHEET_ID_HERE",
+          "value": "1DU64acoV2EFuruQbUo49xoXiyeaAGOVBOcKXtqo5L6M",
           "mode": "id"
         },
         "sheetName": {
@@ -136,7 +136,7 @@
     {
       "parameters": {
         "operation": "update",
-        "documentURL": "https://docs.google.com/document/d/1nQT0nXRiEXs9UForj97NlrBLOiMYOV7-Ec6zlk2jkEc/edit",
+        "documentURL": "https://docs.google.com/spreadsheets/d/1DU64acoV2EFuruQbUo49xoXiyeaAGOVBOcKXtqo5L6M/edit?usp=sharing",
         "actionsUi": {
           "actionFields": [
             {
@@ -157,7 +157,7 @@
         "operation": "append",
         "documentId": {
           "__rl": true,
-          "value": "YOUR_GOOGLE_SHEET_ID_HERE",
+          "value": "1DU64acoV2EFuruQbUo49xoXiyeaAGOVBOcKXtqo5L6M",
           "mode": "id"
         },
         "sheetName": {
