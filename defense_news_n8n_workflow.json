@@ -1,0 +1,267 @@
+{
+  "name": "Defense News Video Script Generator",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 30
+            }
+          ]
+        }
+      },
+      "id": "2b4d6f8a-1111-1111-1111-111111111111",
+      "name": "Every 30 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [100, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://www.defensenews.com/arc/outboundfeeds/rss/"
+      },
+      "id": "3c5e7g9b-2222-2222-2222-222222222222",
+      "name": "DefenseNews RSS",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1,
+      "position": [300, 180]
+    },
+    {
+      "parameters": {
+        "url": "https://www.jpost.com/rss/rssfeeddefense-and-tech"
+      },
+      "id": "4d6f8h0c-3333-3333-3333-333333333333",
+      "name": "JPost RSS",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1,
+      "position": [300, 420]
+    },
+    {
+      "parameters": {
+        "mode": "append"
+      },
+      "id": "5e7g9i1d-4444-4444-4444-444444444444",
+      "name": "Merge Feeds",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [520, 300]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID_HERE",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Processed Articles",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "6f8h0j2e-5555-5555-5555-555555555555",
+      "name": "Get Processed Articles",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [740, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get all URLs already processed (stored in Google Sheets)\nconst processedItems = $('Get Processed Articles').all();\nconst processedUrls = new Set(\n  processedItems\n    .map(item => item.json.URL || '')\n    .filter(url => url.length > 0)\n);\n\n// Get every article from both RSS feeds\nconst allArticles = $('Merge Feeds').all();\n\n// Only return articles we haven't seen before\nconst newArticles = allArticles.filter(item => {\n  const url = item.json.link || '';\n  return url.length > 0 && !processedUrls.has(url);\n});\n\nreturn newArticles;",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "7g9i1k3f-6666-6666-6666-666666666666",
+      "name": "Filter New Articles",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [960, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.link }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "id": "8h0j2l4g-7777-7777-7777-777777777777",
+      "name": "Fetch Article HTML",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1180, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Strip all HTML — keep only raw readable text\nconst html = $json.data || '';\n\nlet text = html\n  .replace(/<script[\\s\\S]*?<\\/script>/gi, '')\n  .replace(/<style[\\s\\S]*?<\\/style>/gi, '')\n  .replace(/<img[^>]*>/gi, '')\n  .replace(/<a[^>]*>(.*?)<\\/a>/gi, '$1')\n  .replace(/<[^>]+>/g, ' ')\n  .replace(/&nbsp;/g, ' ')\n  .replace(/&amp;/g, '&')\n  .replace(/&lt;/g, '<')\n  .replace(/&gt;/g, '>')\n  .replace(/&quot;/g, '\"')\n  .replace(/&#39;/g, \"'\")\n  .replace(/\\s{2,}/g, ' ')\n  .trim();\n\n// Cap at 3000 chars to avoid hitting token limits on the AI\nif (text.length > 3000) {\n  text = text.substring(0, 3000) + '...';\n}\n\n// Pull the original article metadata from the filter step\nconst articleData = $('Filter New Articles').item.json;\n\nreturn [{\n  json: {\n    articleText: text,\n    title: articleData.title || '',\n    link: articleData.link || '',\n    pubDate: articleData.pubDate || articleData.isoDate || new Date().toISOString()\n  }\n}];",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "9i1k3m5h-8888-8888-8888-888888888888",
+      "name": "Extract Plain Text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1400, 300]
+    },
+    {
+      "parameters": {
+        "resource": "chat",
+        "model": "gpt-4o-mini",
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "You are a creative content writer specializing in short-form video scripts for TikTok and YouTube Shorts. Your scripts must be 15-20 seconds when read aloud (approximately 40-55 words). Rules: 1) Hook viewers in the FIRST 2-3 seconds with a shocking fact, bold question, or bold statement. 2) Present only the most compelling information. 3) Use conversational, energetic language. 4) End with a strong closing line. Output ONLY the spoken script text — no labels, no stage directions, no formatting."
+            },
+            {
+              "role": "user",
+              "content": "=Write a 15-20 second TikTok/YouTube Shorts video script based on this defense news article.\n\nTitle: {{ $json.title }}\n\nArticle content:\n{{ $json.articleText }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "0j2l4n6i-9999-9999-9999-999999999999",
+      "name": "Generate Script",
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1.7,
+      "position": [1620, 300]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentURL": "https://docs.google.com/document/d/1nQT0nXRiEXs9UForj97NlrBLOiMYOV7-Ec6zlk2jkEc/edit",
+        "actionsUi": {
+          "actionFields": [
+            {
+              "action": "insert",
+              "text": "=━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n📰 {{ $('Extract Plain Text').item.json.title }}\n📅 {{ $('Extract Plain Text').item.json.pubDate }}\n🔗 {{ $('Extract Plain Text').item.json.link }}\n\n🎬 SCRIPT:\n{{ $json.message.content }}\n\n"
+            }
+          ]
+        }
+      },
+      "id": "1k3m5o7j-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "name": "Append to Google Doc",
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [1840, 300]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID_HERE",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Processed Articles",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "URL": "={{ $('Extract Plain Text').item.json.link }}",
+            "Title": "={{ $('Extract Plain Text').item.json.title }}",
+            "Processed At": "={{ new Date().toISOString() }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "2l4n6p8k-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+      "name": "Mark as Processed",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [2060, 300]
+    }
+  ],
+  "connections": {
+    "Every 30 Minutes": {
+      "main": [
+        [
+          { "node": "DefenseNews RSS", "type": "main", "index": 0 },
+          { "node": "JPost RSS", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "DefenseNews RSS": {
+      "main": [
+        [
+          { "node": "Merge Feeds", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "JPost RSS": {
+      "main": [
+        [
+          { "node": "Merge Feeds", "type": "main", "index": 1 }
+        ]
+      ]
+    },
+    "Merge Feeds": {
+      "main": [
+        [
+          { "node": "Get Processed Articles", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Get Processed Articles": {
+      "main": [
+        [
+          { "node": "Filter New Articles", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Filter New Articles": {
+      "main": [
+        [
+          { "node": "Fetch Article HTML", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Fetch Article HTML": {
+      "main": [
+        [
+          { "node": "Extract Plain Text", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Extract Plain Text": {
+      "main": [
+        [
+          { "node": "Generate Script", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Generate Script": {
+      "main": [
+        [
+          { "node": "Append to Google Doc", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Append to Google Doc": {
+      "main": [
+        [
+          { "node": "Mark as Processed", "type": "main", "index": 0 }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "instanceId": ""
+  }
+}
